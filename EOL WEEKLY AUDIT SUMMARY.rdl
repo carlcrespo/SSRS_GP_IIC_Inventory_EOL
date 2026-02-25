@@ -1,0 +1,1955 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Report MustUnderstand="df" xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition" xmlns:rd="http://schemas.microsoft.com/SQLServer/reporting/reportdesigner" xmlns:df="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition/defaultfontfamily" xmlns:am="http://schemas.microsoft.com/sqlserver/reporting/authoringmetadata">
+  <am:AuthoringMetadata>
+    <am:CreatedBy>
+      <am:Name>MSRB</am:Name>
+      <am:Version>15.0.20283.0</am:Version>
+    </am:CreatedBy>
+    <am:UpdatedBy>
+      <am:Name>SSDTRS</am:Name>
+      <am:Version>17.14.36804.6</am:Version>
+    </am:UpdatedBy>
+    <am:LastModifiedTimestamp>2026-02-25T00:30:10.8658485Z</am:LastModifiedTimestamp>
+  </am:AuthoringMetadata>
+  <df:DefaultFontFamily>Segoe UI</df:DefaultFontFamily>
+  <AutoRefresh>0</AutoRefresh>
+  <DataSources>
+    <DataSource Name="SGDW">
+      <DataSourceReference>SGDW</DataSourceReference>
+      <rd:SecurityType>None</rd:SecurityType>
+      <rd:DataSourceID>46877471-0946-4336-81a4-bf498e81b4bf</rd:DataSourceID>
+    </DataSource>
+  </DataSources>
+  <DataSets>
+    <DataSet Name="SGDW">
+      <Query>
+        <DataSourceName>SGDW</DataSourceName>
+        <QueryParameters>
+          <QueryParameter Name="@DATE1">
+            <Value>=Parameters!DATE1.Value</Value>
+          </QueryParameter>
+          <QueryParameter Name="@DATE2">
+            <Value>=Parameters!DATE2.Value</Value>
+          </QueryParameter>
+          <QueryParameter Name="@SERIALNO">
+            <Value>=Parameters!SERIALNO.Value</Value>
+          </QueryParameter>
+        </QueryParameters>
+        <CommandText>
+--DECLARE @DATE1 DATETIME='2024-12-12'
+--DECLARE @DATE2 DATETIME='2024-12-13'
+--DECLARE @SERIALNO NVARCHAR(50)=''
+
+
+SELECT GT.ITEMTYPE,GT.GPSERIALNUMBER,GT.GPSHORTSERIAL,
+GT.MODULE,GT.EquipmentCategoryName,GT.ManufacturerName,GT.PartNumber,GT.PartNumberDescription,GT.AssetLogID,GT.BIN,GT.DockDate,GT.RECEIPT_SYSTEMDATE,
+GT.CreatedUser,GT.IICReference,GT.ReceivedFrom,GT.ReceivingID,GT.SerializedCount,GT.NonSerializedCount,GT.ASSETLOG_SYSTEMDATE,GT.TrackingNumber,GT.SITEID,
+CASE WHEN GT.ITEMTYPE='CORE SERIAL' THEN 'S' ELSE 'N' END AS ITEMTYPE2,GT.NOTES,GT.DateTimeCreated,GT.SessionID,ISNULL(GT.PassFailID,0) PassFailID,GT.ReasonCodes,GT.FailureComments,
+GT.IVStatus,GT.DataWiped,GT.NOTECOMMENTS, GT.Locked
+FROM (
+				
+				--TIM CORE SERIALS RECEIVING LOG
+				SELECT A.*,B.DateTimeCreated,B.SessionID,B.PassFailID,B.ReasonCodes,B.FailureComments,B.IVStatus,B.DataWiped,B.NOTECOMMENTS, B.Locked FROM (
+				SELECT DISTINCT 'TIM' AS MODULE,RIGHT(RTRIM(A.SerialNumber),8) AS GPSHORTSERIAL, A.SerialNumber as GPSERIALNUMBER,D.EquipmentCategoryName,F.ManufacturerName,E.PartNumber,E.PartNumberDescription,A.AssetLogID,A.BIN,C.DockDate,C.CreatedDateTime AS RECEIPT_SYSTEMDATE,C.CreatedUser,
+				C.IICReference,C.ReceivedFrom,CAST(B.ReceivingID AS VARCHAR(50)) AS ReceivingID,B.SerializedCount,B.NonSerializedCount,B.CreatedDateTime AS ASSETLOG_SYSTEMDATE ,G.[TrackingNumber],'I-SNA-OLRT' AS SITEID, 'CORE SERIAL' AS ITEMTYPE,'' AS NOTES
+				FROM SGDW..TRI_II_IM_AssetLog_S_Detail A WITH (NOLOCK)
+				INNER JOIN SGDW..TRI_II_IM_AssetLog_Master B WITH (NOLOCK) ON A.AssetLogID=B.AssetLogID
+				INNER JOIN SGDW..TRI_II_IM_ReceivingLog_Master C WITH (NOLOCK) ON B.ReceivingID=C.ReceivingID
+				INNER JOIN (SELECT G.ReceivingID, MAX(G.[TrackingNumber]) AS [TrackingNumber] FROM SGDW..TRI_II_IM_ReceivingTracking_Details G WITH (NOLOCK) GROUP BY G.ReceivingID) G ON G.ReceivingID=C.ReceivingID 
+				INNER JOIN SGDW..TRI_II_EquipmentCategory_Master D WITH (NOLOCK) ON D.EquipmentCategoryID=A.EquipmentCategoryID
+				INNER JOIN SGDW..TRI_II_PartNumber_Master E WITH (NOLOCK) ON E.PartNumberID=A.PartNumberID
+				INNER JOIN SGDW..TRI_II_Manufacturer_Master F WITH (NOLOCK) ON F.ManufacturerID=A.ManufacturerID
+				WHERE   C.IICReference LIKE '%LEASE%') A
+				--) A
+				   INNER JOIN ( SELECT * FROM (
+				   SELECT B.DetailID,B.SerialNumber,B.SessionID,SessionSequence,B.AuditTypeID,B.PassFailID,B.ReasonCodes,B.FAILURECOMMENTS,B.REPAIRABLEID,
+				   B.WARRANTYID,B.QUANTITYTYPE,B.IVSTATUS,B.DateTimeCreated,B.DataWiped,B.NOTESCOMMENTS AS NOTECOMMENTS,B.LOCKED,
+				   ROW_NUMBER() OVER (PARTITION BY SERIALNUMBER ORDER BY DETAILID DESC, SESSIONSEQUENCE DESC) AS rn  
+				   FROM SGDW..TRI_II_IM_Audit_Transaction_Details B WITH (NOLOCK))A
+				   WHERE A.RN=1 AND (A.DateTimeCreated BETWEEN @DATE1 AND @DATE2)) B ON A.GPSERIALNUMBER=B.SerialNumber
+				 
+
+				--UNION ALL
+		
+				----GP NON-CORE ITEMS TRANSACTION LOG (OLRT &amp; REMA SITES)
+				--SELECT DISTINCT 'GP',RIGHT(RTRIM(F.SERLTNUM),8) AS GPSHORTSERIAL,F.SERLTNUM AS SerialNumber, LEFT(C.ITEMNMBR,3), '',C.ITEMNMBR, D.ITEMDESC, C.LNSEQNBR, F.FROMBIN, G.DATE1,A.DEX_ROW_TS,A.BACHNUMB,'SEE NOTES',G.CUSTOMER, A.DOCNUMBR,CASE WHEN D.ITMTRKOP=2 THEN C.TRXQTY ELSE 0 END,
+				--CASE WHEN D.ITMTRKOP=1 THEN C.TRXQTY ELSE 0 END,C.DOCDATE,'',C.TRXLOCTN, CASE WHEN D.ITMTRKOP=2 THEN 'NON-CORE SERIAL' ELSE 'NON-SERIAL' END AS ITEMTYPE, LTRIM(CAST(E.TXTFIELD AS VARCHAR(200))) AS NOTES,
+				--'','','','','','','','',''
+				--	FROM SGDW..IV30200 A WITH (NOLOCK)
+				--	INNER JOIN SGDW..IV30300 C WITH (NOLOCK) ON A.IVDOCTYP=C.DOCTYPE AND A.DOCNUMBR=C.DOCNUMBR
+				--	INNER JOIN SGDW..IV00101 D WITH (NOLOCK) ON C.ITEMNMBR=D.ITEMNMBR
+				--	LEFT JOIN SGDW..SY03900 E WITH (NOLOCK) ON A.NOTEINDX=E.NOTEINDX
+				--	LEFT JOIN (SELECT  B.DATE1,A.Extender_Key_Values_1,CASE WHEN C.TOTAL=1 THEN 
+				--		'American Honda Finance Corporation 147' WHEN C.TOTAL=2  THEN
+				--		'American Honda Motor Co., Inc. 170' WHEN C.TOTAL=3  THEN
+				--		'American Suzuki Motor Corporation 143' WHEN C.TOTAL=4  THEN
+				--		'ArcelorMittal USA, Inc. 196' WHEN C.TOTAL=5  THEN
+				--		'Avery Dennison Corporation 063' WHEN C.TOTAL=6  THEN
+				--		'Beckman Coulter, Inc. 056' WHEN C.TOTAL=7  THEN
+				--		'Calpine Corporation 007' WHEN C.TOTAL=8  THEN
+				--		'CGG Americas Inc. 243' WHEN C.TOTAL=9  THEN
+				--		'Flowserve US Inc. 198' WHEN C.TOTAL=10  THEN
+				--		'Fox Interactive Media, Inc. 021' WHEN C.TOTAL=11  THEN
+				--		'The Milton S. Hershey Medical Center 160' WHEN C.TOTAL=12  THEN
+				--		'Hyundai Information Service North America, LLC 226' WHEN C.TOTAL=13  THEN
+				--		'Honda Access America, Inc. 033' WHEN C.TOTAL=14  THEN
+				--		'Honda Aircraft Company, Inc. 264' WHEN C.TOTAL=15  THEN
+				--		'Honda Engineering North America, Inc. 011' WHEN C.TOTAL=16  THEN
+				--		'Honda Manufacturing of Alabama, LLC 205' WHEN C.TOTAL=17  THEN
+				--		'Honda of America Mfg., Inc. 175' WHEN C.TOTAL=18  THEN
+				--		'Honda R&amp;D Americas, Inc. 174' WHEN C.TOTAL=19  THEN
+				--		'Infinium Capital Management, LLC 187' WHEN C.TOTAL=20  THEN
+				--		'The Johns Hopkins Hospital 004' WHEN C.TOTAL=21  THEN
+				--		'Kaiser Foundation Hospitals 028' WHEN C.TOTAL=22  THEN
+				--		'Kawasaki Motors Corp., U.S.A. 030' WHEN C.TOTAL=23  THEN
+				--		'Motorola, Inc. 005' WHEN C.TOTAL=24  THEN
+				--		'NCH Corporation 017' WHEN C.TOTAL=25  THEN
+				--		'NTT America, Inc. 195' WHEN C.TOTAL=26  THEN
+				--		'Honda Research Institute 168' WHEN C.TOTAL=28  THEN
+				--		'American Power Conversion 153' WHEN C.TOTAL=29  THEN
+				--		'Honda Performance Development, Inc. 164' WHEN C.TOTAL=30  THEN
+				--		'* Customer Not Yet Added - See Comments' WHEN C.TOTAL=31  THEN
+				--		'Verio' WHEN C.TOTAL=32  THEN
+				--		'Honda Manufacturing of Indiana' WHEN C.TOTAL=33  THEN
+				--		'Midwestern Regional' WHEN C.TOTAL=34  THEN
+				--		'Unimin Corp.' WHEN C.TOTAL=35  THEN
+				--		'Yamaha Corp.' WHEN C.TOTAL=36  THEN
+				--		'Yamaha Motor' WHEN C.TOTAL=37  THEN
+				--		'Honda Trading America' WHEN C.TOTAL=38  THEN
+				--		'Parker-Hannifin' WHEN C.TOTAL=39  THEN
+				--		'MGE' ELSE 'NA' END AS CUSTOMER
+				--				FROM SGDW..EXT01100 A WITH (NOLOCK)
+				--				LEFT JOIN (SELECT  MAX(B.DATE1) as DATE1, B.Extender_Record_ID FROM SGDW..EXT01102 B WITH (NOLOCK) WHERE B.Field_ID=121 GROUP BY B.Extender_Record_ID) B ON A.Extender_Record_ID=B.Extender_Record_ID
+				--				LEFT JOIN (SELECT  MAX(C.TOTAL) AS TOTAL, C.Extender_Record_ID FROM SGDW..EXT01103 C WITH (NOLOCK) WHERE C.Field_ID=118 GROUP BY C.Extender_Record_ID) C ON A.Extender_Record_ID=C.Extender_Record_ID
+				--				--ORDER BY A.MODIFDT DESC
+				--				) G ON G.Extender_Key_Values_1=A.DOCNUMBR AND A.IVDOCTYP=1 
+				--				LEFT JOIN SGDW..IV30400 F WITH (NOLOCK) ON F.IVDOCTYP=C.DOCTYPE AND F.DOCNUMBR=C.DOCNUMBR AND F.LNSEQNBR=C.LNSEQNBR
+				--	WHERE  (C.TRXLOCTN IN ('I-SNA-OLRT','E-EOL-REMA') AND C.DOCTYPE=1) 
+				--	AND (A.BACHNUMB NOT LIKE 'TXN%' AND A.BACHNUMB NOT LIKE 'AC_%'
+				--	--AND (A.BACHNUMB LIKE '%EOL%' or A.BACHNUMB LIKE '%OLR%' or A.BACHNUMB LIKE 'R-%')   
+				--	AND  A.DEX_ROW_TS BETWEEN @DATE1 AND @DATE2)
+
+							) GT
+              
+			  WHERE GT.GPSERIALNUMBER = @SERIALNO OR @SERIALNO='' 
+              
+				              
+				</CommandText>
+        <Timeout>120</Timeout>
+        <rd:UseGenericDesigner>true</rd:UseGenericDesigner>
+      </Query>
+      <Fields>
+        <Field Name="ITEMTYPE">
+          <DataField>ITEMTYPE</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="GPSERIALNUMBER">
+          <DataField>GPSERIALNUMBER</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="GPSHORTSERIAL">
+          <DataField>GPSHORTSERIAL</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="MODULE">
+          <DataField>MODULE</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="EquipmentCategoryName">
+          <DataField>EquipmentCategoryName</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="ManufacturerName">
+          <DataField>ManufacturerName</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="PartNumber">
+          <DataField>PartNumber</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="PartNumberDescription">
+          <DataField>PartNumberDescription</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="AssetLogID">
+          <DataField>AssetLogID</DataField>
+          <rd:TypeName>System.Int32</rd:TypeName>
+        </Field>
+        <Field Name="BIN">
+          <DataField>BIN</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="DockDate">
+          <DataField>DockDate</DataField>
+          <rd:TypeName>System.DateTime</rd:TypeName>
+        </Field>
+        <Field Name="RECEIPT_SYSTEMDATE">
+          <DataField>RECEIPT_SYSTEMDATE</DataField>
+          <rd:TypeName>System.DateTime</rd:TypeName>
+        </Field>
+        <Field Name="CreatedUser">
+          <DataField>CreatedUser</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="IICReference">
+          <DataField>IICReference</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="ReceivedFrom">
+          <DataField>ReceivedFrom</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="ReceivingID">
+          <DataField>ReceivingID</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="SerializedCount">
+          <DataField>SerializedCount</DataField>
+          <rd:TypeName>System.Int32</rd:TypeName>
+        </Field>
+        <Field Name="NonSerializedCount">
+          <DataField>NonSerializedCount</DataField>
+          <rd:TypeName>System.Int32</rd:TypeName>
+        </Field>
+        <Field Name="ASSETLOG_SYSTEMDATE">
+          <DataField>ASSETLOG_SYSTEMDATE</DataField>
+          <rd:TypeName>System.DateTime</rd:TypeName>
+        </Field>
+        <Field Name="TrackingNumber">
+          <DataField>TrackingNumber</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="SITEID">
+          <DataField>SITEID</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="ITEMTYPE2">
+          <DataField>ITEMTYPE2</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="NOTES">
+          <DataField>NOTES</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="DateTimeCreated">
+          <DataField>DateTimeCreated</DataField>
+          <rd:TypeName>System.DateTime</rd:TypeName>
+        </Field>
+        <Field Name="SessionID">
+          <DataField>SessionID</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="PassFailID">
+          <DataField>PassFailID</DataField>
+          <rd:TypeName>System.Int32</rd:TypeName>
+        </Field>
+        <Field Name="ReasonCodes">
+          <DataField>ReasonCodes</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="FailureComments">
+          <DataField>FailureComments</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="IVStatus">
+          <DataField>IVStatus</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="DataWiped">
+          <DataField>DataWiped</DataField>
+          <rd:TypeName>System.Int32</rd:TypeName>
+        </Field>
+        <Field Name="NOTECOMMENTS">
+          <DataField>NOTECOMMENTS</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="Locked">
+          <DataField>Locked</DataField>
+          <rd:TypeName>System.Boolean</rd:TypeName>
+        </Field>
+      </Fields>
+    </DataSet>
+    <DataSet Name="DataSet1">
+      <Query>
+        <DataSourceName>SGDW</DataSourceName>
+        <QueryParameters>
+          <QueryParameter Name="@DATE1">
+            <Value>=Parameters!DATE1.Value</Value>
+          </QueryParameter>
+          <QueryParameter Name="@DATE2">
+            <Value>=Parameters!DATE2.Value</Value>
+          </QueryParameter>
+          <QueryParameter Name="@SERIALNO">
+            <Value>=Parameters!SERIALNO.Value</Value>
+          </QueryParameter>
+        </QueryParameters>
+        <CommandText>--DECLARE @DATE1 DATETIME='2025-03-17'
+--DECLARE @DATE2 DATETIME='2025-03-21'
+--DECLARE @SERIALNO NVARCHAR(50)=''
+
+SELECT TOP 10 A.[RECEIVEDFROM],COUNT(A.GPSERIALNUMBER),LEFT(A.EquipmentCategoryName,3) AS CAT FROM (
+
+SELECT GT.ITEMTYPE,GT.GPSERIALNUMBER,GT.GPSHORTSERIAL,
+GT.MODULE,GT.EquipmentCategoryName,GT.ManufacturerName,GT.PartNumber,GT.PartNumberDescription,GT.AssetLogID,GT.BIN,GT.DockDate,GT.RECEIPT_SYSTEMDATE,
+GT.CreatedUser,GT.IICReference,GT.ReceivedFrom,GT.ReceivingID,GT.SerializedCount,GT.NonSerializedCount,GT.ASSETLOG_SYSTEMDATE,GT.TrackingNumber,GT.SITEID,
+CASE WHEN GT.ITEMTYPE='CORE SERIAL' THEN 'S' ELSE 'N' END AS ITEMTYPE2,GT.NOTES,GT.DateTimeCreated,GT.SessionID,ISNULL(GT.PassFailID,0) PassFailID,GT.ReasonCodes,GT.FailureComments,
+GT.IVStatus,GT.DataWiped,GT.NOTECOMMENTS, GT.Locked
+FROM (
+				
+				--TIM CORE SERIALS RECEIVING LOG
+				SELECT A.*,B.DateTimeCreated,B.SessionID,B.PassFailID,B.ReasonCodes,B.FailureComments,B.IVStatus,B.DataWiped,B.NOTECOMMENTS, B.Locked FROM (
+				SELECT DISTINCT 'TIM' AS MODULE,RIGHT(RTRIM(A.SerialNumber),8) AS GPSHORTSERIAL, A.SerialNumber as GPSERIALNUMBER,D.EquipmentCategoryName,F.ManufacturerName,E.PartNumber,E.PartNumberDescription,A.AssetLogID,A.BIN,C.DockDate,C.CreatedDateTime AS RECEIPT_SYSTEMDATE,C.CreatedUser,
+				C.IICReference,C.ReceivedFrom,CAST(B.ReceivingID AS VARCHAR(50)) AS ReceivingID,B.SerializedCount,B.NonSerializedCount,B.CreatedDateTime AS ASSETLOG_SYSTEMDATE ,G.[TrackingNumber],'I-SNA-OLRT' AS SITEID, 'CORE SERIAL' AS ITEMTYPE,'' AS NOTES
+				FROM SGDW..TRI_II_IM_AssetLog_S_Detail A WITH (NOLOCK)
+				INNER JOIN SGDW..TRI_II_IM_AssetLog_Master B WITH (NOLOCK) ON A.AssetLogID=B.AssetLogID
+				INNER JOIN SGDW..TRI_II_IM_ReceivingLog_Master C WITH (NOLOCK) ON B.ReceivingID=C.ReceivingID
+				INNER JOIN (SELECT G.ReceivingID, MAX(G.[TrackingNumber]) AS [TrackingNumber] FROM SGDW..TRI_II_IM_ReceivingTracking_Details G WITH (NOLOCK) GROUP BY G.ReceivingID) G ON G.ReceivingID=C.ReceivingID 
+				INNER JOIN SGDW..TRI_II_EquipmentCategory_Master D WITH (NOLOCK) ON D.EquipmentCategoryID=A.EquipmentCategoryID
+				INNER JOIN SGDW..TRI_II_PartNumber_Master E WITH (NOLOCK) ON E.PartNumberID=A.PartNumberID
+				INNER JOIN SGDW..TRI_II_Manufacturer_Master F WITH (NOLOCK) ON F.ManufacturerID=A.ManufacturerID
+				WHERE   C.IICReference LIKE '%LEASE%') A
+				--) A
+				   INNER JOIN ( SELECT * FROM (
+				   SELECT B.DetailID,B.SerialNumber,B.SessionID,SessionSequence,B.AuditTypeID,B.PassFailID,B.ReasonCodes,B.FAILURECOMMENTS,B.REPAIRABLEID,
+				   B.WARRANTYID,B.QUANTITYTYPE,B.IVSTATUS,B.DateTimeCreated,B.DataWiped,B.NOTESCOMMENTS AS NOTECOMMENTS,B.LOCKED,
+				   ROW_NUMBER() OVER (PARTITION BY SERIALNUMBER ORDER BY DETAILID DESC, SESSIONSEQUENCE DESC) AS rn  
+				   FROM SGDW..TRI_II_IM_Audit_Transaction_Details B WITH (NOLOCK))A
+				   WHERE A.RN=1 AND (A.DateTimeCreated BETWEEN @DATE1 AND @DATE2)) B ON A.GPSERIALNUMBER=B.SerialNumber
+
+				   	) GT
+              
+			  WHERE GT.GPSERIALNUMBER = @SERIALNO OR @SERIALNO='' ) A
+			  WHERE A.ReasonCodes LIKE 'GRADE D%'
+			  GROUP BY A.ReceivedFrom,LEFT(A.EquipmentCategoryName,3)
+			  ORDER BY COUNT(A.GPSERIALNUMBER) DESC</CommandText>
+        <Timeout>60</Timeout>
+      </Query>
+      <Fields>
+        <Field Name="RECEIVEDFROM">
+          <DataField>RECEIVEDFROM</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="ID">
+          <DataField />
+          <rd:TypeName>System.Int32</rd:TypeName>
+        </Field>
+        <Field Name="CAT">
+          <DataField>CAT</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+      </Fields>
+    </DataSet>
+    <DataSet Name="DataSet2">
+      <Query>
+        <DataSourceName>SGDW</DataSourceName>
+        <QueryParameters>
+          <QueryParameter Name="@DATE1">
+            <Value>=Parameters!DATE1.Value</Value>
+          </QueryParameter>
+          <QueryParameter Name="@DATE2">
+            <Value>=Parameters!DATE2.Value</Value>
+          </QueryParameter>
+          <QueryParameter Name="@SERIALNO">
+            <Value>=Parameters!SERIALNO.Value</Value>
+          </QueryParameter>
+        </QueryParameters>
+        <CommandText>--DECLARE @DATE1 DATETIME='2025-03-17'
+--DECLARE @DATE2 DATETIME='2025-03-21'
+--DECLARE @SERIALNO NVARCHAR(50)=''
+
+SELECT A.ManufacturerName,COUNT(A.GPSERIALNUMBER),LEFT(A.EquipmentCategoryName,3) AS CAT,A.PartNumber FROM (
+
+SELECT GT.ITEMTYPE,GT.GPSERIALNUMBER,GT.GPSHORTSERIAL,
+GT.MODULE,GT.EquipmentCategoryName,GT.ManufacturerName,GT.PartNumber,GT.PartNumberDescription,GT.AssetLogID,GT.BIN,GT.DockDate,GT.RECEIPT_SYSTEMDATE,
+GT.CreatedUser,GT.IICReference,GT.ReceivedFrom,GT.ReceivingID,GT.SerializedCount,GT.NonSerializedCount,GT.ASSETLOG_SYSTEMDATE,GT.TrackingNumber,GT.SITEID,
+CASE WHEN GT.ITEMTYPE='CORE SERIAL' THEN 'S' ELSE 'N' END AS ITEMTYPE2,GT.NOTES,GT.DateTimeCreated,GT.SessionID,ISNULL(GT.PassFailID,0) PassFailID,GT.ReasonCodes,GT.FailureComments,
+GT.IVStatus,GT.DataWiped,GT.NOTECOMMENTS, GT.Locked
+FROM (
+				
+				--TIM CORE SERIALS RECEIVING LOG
+				SELECT A.*,B.DateTimeCreated,B.SessionID,B.PassFailID,B.ReasonCodes,B.FailureComments,B.IVStatus,B.DataWiped,B.NOTECOMMENTS, B.Locked FROM (
+				SELECT DISTINCT 'TIM' AS MODULE,RIGHT(RTRIM(A.SerialNumber),8) AS GPSHORTSERIAL, A.SerialNumber as GPSERIALNUMBER,D.EquipmentCategoryName,F.ManufacturerName,E.PartNumber,E.PartNumberDescription,A.AssetLogID,A.BIN,C.DockDate,C.CreatedDateTime AS RECEIPT_SYSTEMDATE,C.CreatedUser,
+				C.IICReference,C.ReceivedFrom,CAST(B.ReceivingID AS VARCHAR(50)) AS ReceivingID,B.SerializedCount,B.NonSerializedCount,B.CreatedDateTime AS ASSETLOG_SYSTEMDATE ,G.[TrackingNumber],'I-SNA-OLRT' AS SITEID, 'CORE SERIAL' AS ITEMTYPE,'' AS NOTES
+				FROM SGDW..TRI_II_IM_AssetLog_S_Detail A WITH (NOLOCK)
+				INNER JOIN SGDW..TRI_II_IM_AssetLog_Master B WITH (NOLOCK) ON A.AssetLogID=B.AssetLogID
+				INNER JOIN SGDW..TRI_II_IM_ReceivingLog_Master C WITH (NOLOCK) ON B.ReceivingID=C.ReceivingID
+				INNER JOIN (SELECT G.ReceivingID, MAX(G.[TrackingNumber]) AS [TrackingNumber] FROM SGDW..TRI_II_IM_ReceivingTracking_Details G WITH (NOLOCK) GROUP BY G.ReceivingID) G ON G.ReceivingID=C.ReceivingID 
+				INNER JOIN SGDW..TRI_II_EquipmentCategory_Master D WITH (NOLOCK) ON D.EquipmentCategoryID=A.EquipmentCategoryID
+				INNER JOIN SGDW..TRI_II_PartNumber_Master E WITH (NOLOCK) ON E.PartNumberID=A.PartNumberID
+				INNER JOIN SGDW..TRI_II_Manufacturer_Master F WITH (NOLOCK) ON F.ManufacturerID=A.ManufacturerID
+				WHERE   C.IICReference LIKE '%LEASE%') A
+				--) A
+				   INNER JOIN ( SELECT * FROM (
+				   SELECT B.DetailID,B.SerialNumber,B.SessionID,SessionSequence,B.AuditTypeID,B.PassFailID,B.ReasonCodes,B.FAILURECOMMENTS,B.REPAIRABLEID,
+				   B.WARRANTYID,B.QUANTITYTYPE,B.IVSTATUS,B.DateTimeCreated,B.DataWiped,B.NOTESCOMMENTS AS NOTECOMMENTS,B.LOCKED,
+				   ROW_NUMBER() OVER (PARTITION BY SERIALNUMBER ORDER BY DETAILID DESC, SESSIONSEQUENCE DESC) AS rn  
+				   FROM SGDW..TRI_II_IM_Audit_Transaction_Details B WITH (NOLOCK))A
+				   WHERE A.RN=1 AND (A.DateTimeCreated BETWEEN @DATE1 AND @DATE2)) B ON A.GPSERIALNUMBER=B.SerialNumber
+
+				   	) GT
+              
+			  WHERE GT.GPSERIALNUMBER = @SERIALNO OR @SERIALNO='' ) A
+			  WHERE A.ReasonCodes LIKE 'GRADE D%'
+			  GROUP BY A.ManufacturerName,LEFT(A.EquipmentCategoryName,3),A.PartNumber
+			  ORDER BY COUNT(A.GPSERIALNUMBER) DESC</CommandText>
+        <Timeout>60</Timeout>
+      </Query>
+      <Fields>
+        <Field Name="ManufacturerName">
+          <DataField>ManufacturerName</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="ID">
+          <DataField />
+          <rd:TypeName>System.Int32</rd:TypeName>
+        </Field>
+        <Field Name="CAT">
+          <DataField>CAT</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="PartNumber">
+          <DataField>PartNumber</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+      </Fields>
+    </DataSet>
+  </DataSets>
+  <ReportSections>
+    <ReportSection>
+      <Body>
+        <ReportItems>
+          <Chart Name="Chart2">
+            <ChartCategoryHierarchy>
+              <ChartMembers>
+                <ChartMember>
+                  <Group Name="Chart2_CategoryGroup">
+                    <GroupExpressions>
+                      <GroupExpression>=Fields!ManufacturerName.Value &amp;"-"&amp; LEFT(Fields!EquipmentCategoryName.Value,3)</GroupExpression>
+                    </GroupExpressions>
+                  </Group>
+                  <SortExpressions>
+                    <SortExpression>
+                      <Value>=Fields!ManufacturerName.Value &amp;"-"&amp; LEFT(Fields!EquipmentCategoryName.Value,3)</Value>
+                    </SortExpression>
+                  </SortExpressions>
+                  <Label>=Fields!ManufacturerName.Value &amp;"-"&amp; LEFT(Fields!EquipmentCategoryName.Value,3)</Label>
+                </ChartMember>
+              </ChartMembers>
+            </ChartCategoryHierarchy>
+            <ChartSeriesHierarchy>
+              <ChartMembers>
+                <ChartMember>
+                  <Group Name="Chart2_SeriesGroup">
+                    <GroupExpressions>
+                      <GroupExpression>=IIF(LEFT(Fields!ReasonCodes.Value,7)="","Grade A",LEFT(Fields!ReasonCodes.Value,7))</GroupExpression>
+                    </GroupExpressions>
+                  </Group>
+                  <SortExpressions>
+                    <SortExpression>
+                      <Value>=IIF(LEFT(Fields!ReasonCodes.Value,7)="","Grade A",LEFT(Fields!ReasonCodes.Value,7))</Value>
+                    </SortExpression>
+                  </SortExpressions>
+                  <Label>=IIF(LEFT(Fields!ReasonCodes.Value,7)="","Grade A",LEFT(Fields!ReasonCodes.Value,7))</Label>
+                </ChartMember>
+              </ChartMembers>
+            </ChartSeriesHierarchy>
+            <ChartData>
+              <ChartSeriesCollection>
+                <ChartSeries Name="GPSERIALNUMBER">
+                  <ChartDataPoints>
+                    <ChartDataPoint>
+                      <ChartDataPointValues>
+                        <Y>=Count(Fields!GPSERIALNUMBER.Value)</Y>
+                      </ChartDataPointValues>
+                      <ChartDataLabel>
+                        <Style>
+                          <FontWeight>Bold</FontWeight>
+                          <Format>0;(0)</Format>
+                          <Color>Gold</Color>
+                        </Style>
+                        <Label>#VALY</Label>
+                        <Visible>true</Visible>
+                      </ChartDataLabel>
+                      <Style />
+                      <ChartMarker>
+                        <Style />
+                      </ChartMarker>
+                      <DataElementOutput>Output</DataElementOutput>
+                    </ChartDataPoint>
+                  </ChartDataPoints>
+                  <Subtype>PercentStacked</Subtype>
+                  <Style />
+                  <ChartEmptyPoints>
+                    <Style />
+                    <ChartMarker>
+                      <Style />
+                    </ChartMarker>
+                    <ChartDataLabel>
+                      <Style />
+                    </ChartDataLabel>
+                  </ChartEmptyPoints>
+                  <ValueAxisName>Primary</ValueAxisName>
+                  <CategoryAxisName>Primary</CategoryAxisName>
+                  <ChartSmartLabel>
+                    <CalloutLineColor>Black</CalloutLineColor>
+                    <MinMovingDistance>0pt</MinMovingDistance>
+                  </ChartSmartLabel>
+                </ChartSeries>
+              </ChartSeriesCollection>
+            </ChartData>
+            <ChartAreas>
+              <ChartArea Name="Default">
+                <ChartCategoryAxes>
+                  <ChartAxis Name="Primary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <FontWeight>Bold</FontWeight>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <Margin>False</Margin>
+                    <Interval>1</Interval>
+                    <IntervalType>Number</IntervalType>
+                    <ChartMajorGridLines>
+                      <Enabled>False</Enabled>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <AllowLabelRotation>None</AllowLabelRotation>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                  <ChartAxis Name="Secondary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <Color>#5c5c5c</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <ChartMajorGridLines>
+                      <Enabled>False</Enabled>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Location>Opposite</Location>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                </ChartCategoryAxes>
+                <ChartValueAxes>
+                  <ChartAxis Name="Primary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <Format>0;(0)</Format>
+                      <Color>#5c5c5c</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <ChartMajorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                  <ChartAxis Name="Secondary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <Color>#5c5c5c</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <ChartMajorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Location>Opposite</Location>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                </ChartValueAxes>
+                <ChartThreeDProperties>
+                  <Enabled>true</Enabled>
+                </ChartThreeDProperties>
+                <Style>
+                  <BackgroundColor>#00ffffff</BackgroundColor>
+                  <BackgroundGradientType>None</BackgroundGradientType>
+                </Style>
+              </ChartArea>
+            </ChartAreas>
+            <ChartLegends>
+              <ChartLegend Name="Default">
+                <Style>
+                  <BackgroundGradientType>None</BackgroundGradientType>
+                  <FontSize>8pt</FontSize>
+                </Style>
+                <Position>TopLeft</Position>
+                <ChartLegendTitle>
+                  <Caption />
+                  <Style>
+                    <FontSize>8pt</FontSize>
+                    <FontWeight>Bold</FontWeight>
+                    <TextAlign>Center</TextAlign>
+                  </Style>
+                </ChartLegendTitle>
+                <HeaderSeparatorColor>Black</HeaderSeparatorColor>
+                <ColumnSeparatorColor>Black</ColumnSeparatorColor>
+              </ChartLegend>
+            </ChartLegends>
+            <ChartTitles>
+              <ChartTitle Name="Default">
+                <Caption>CURRENT WEEK EOL MFG-ASSET TYPE                                                                                                                                                                                                                                                              (TOTAL COUNT BY EACH GRADE)</Caption>
+                <Style>
+                  <BackgroundGradientType>None</BackgroundGradientType>
+                  <FontSize>14pt</FontSize>
+                  <FontWeight>Bold</FontWeight>
+                  <TextAlign>Left</TextAlign>
+                  <VerticalAlign>Top</VerticalAlign>
+                  <Color>Blue</Color>
+                </Style>
+              </ChartTitle>
+            </ChartTitles>
+            <Palette>PacificLight</Palette>
+            <ChartBorderSkin>
+              <Style>
+                <BackgroundColor>Gray</BackgroundColor>
+                <BackgroundGradientType>None</BackgroundGradientType>
+                <Color>White</Color>
+              </Style>
+            </ChartBorderSkin>
+            <ChartNoDataMessage Name="NoDataMessage">
+              <Caption>No Data Available</Caption>
+              <Style>
+                <BackgroundGradientType>None</BackgroundGradientType>
+                <FontWeight>Bold</FontWeight>
+                <TextAlign>General</TextAlign>
+                <VerticalAlign>Top</VerticalAlign>
+              </Style>
+            </ChartNoDataMessage>
+            <DataSetName>SGDW</DataSetName>
+            <Top>0.37027in</Top>
+            <Left>0.26611in</Left>
+            <Height>7.53472in</Height>
+            <Width>19.61806in</Width>
+            <Style>
+              <Border>
+                <Style>Solid</Style>
+              </Border>
+              <BackgroundColor>White</BackgroundColor>
+              <BackgroundGradientType>None</BackgroundGradientType>
+            </Style>
+          </Chart>
+          <Chart Name="Chart5">
+            <ChartCategoryHierarchy>
+              <ChartMembers>
+                <ChartMember>
+                  <Group Name="Chart5_CategoryGroup">
+                    <GroupExpressions>
+                      <GroupExpression>=Fields!RECEIVEDFROM.Value</GroupExpression>
+                    </GroupExpressions>
+                  </Group>
+                  <SortExpressions>
+                    <SortExpression>
+                      <Value>=Fields!RECEIVEDFROM.Value</Value>
+                    </SortExpression>
+                  </SortExpressions>
+                  <Label>=Fields!RECEIVEDFROM.Value</Label>
+                </ChartMember>
+              </ChartMembers>
+            </ChartCategoryHierarchy>
+            <ChartSeriesHierarchy>
+              <ChartMembers>
+                <ChartMember>
+                  <Group Name="Chart5_SeriesGroup">
+                    <GroupExpressions>
+                      <GroupExpression>=Fields!CAT.Value</GroupExpression>
+                    </GroupExpressions>
+                  </Group>
+                  <SortExpressions>
+                    <SortExpression>
+                      <Value>=Fields!CAT.Value</Value>
+                    </SortExpression>
+                  </SortExpressions>
+                  <Label>=Fields!CAT.Value</Label>
+                </ChartMember>
+              </ChartMembers>
+            </ChartSeriesHierarchy>
+            <ChartData>
+              <ChartSeriesCollection>
+                <ChartSeries Name="ID">
+                  <ChartDataPoints>
+                    <ChartDataPoint>
+                      <ChartDataPointValues>
+                        <Y>=Sum(Fields!ID.Value)</Y>
+                      </ChartDataPointValues>
+                      <ChartDataLabel>
+                        <Style>
+                          <FontWeight>Bold</FontWeight>
+                          <Color>Brown</Color>
+                        </Style>
+                        <UseValueAsLabel>true</UseValueAsLabel>
+                        <Visible>true</Visible>
+                      </ChartDataLabel>
+                      <Style />
+                      <ChartMarker>
+                        <Style />
+                      </ChartMarker>
+                      <DataElementOutput>Output</DataElementOutput>
+                    </ChartDataPoint>
+                  </ChartDataPoints>
+                  <Subtype>Stacked</Subtype>
+                  <Style />
+                  <ChartEmptyPoints>
+                    <Style />
+                    <ChartMarker>
+                      <Style />
+                    </ChartMarker>
+                    <ChartDataLabel>
+                      <Style />
+                    </ChartDataLabel>
+                  </ChartEmptyPoints>
+                  <ValueAxisName>Primary</ValueAxisName>
+                  <CategoryAxisName>Primary</CategoryAxisName>
+                  <ChartSmartLabel>
+                    <CalloutLineColor>Black</CalloutLineColor>
+                    <MinMovingDistance>0pt</MinMovingDistance>
+                  </ChartSmartLabel>
+                </ChartSeries>
+              </ChartSeriesCollection>
+            </ChartData>
+            <ChartAreas>
+              <ChartArea Name="Default">
+                <ChartCategoryAxes>
+                  <ChartAxis Name="Primary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <FontWeight>Bold</FontWeight>
+                      <Color>Red</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <Margin>False</Margin>
+                    <IntervalType>Number</IntervalType>
+                    <ChartMajorGridLines>
+                      <Enabled>False</Enabled>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <MinFontSize>5pt</MinFontSize>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                  <ChartAxis Name="Secondary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <Color>#5c5c5c</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <ChartMajorGridLines>
+                      <Enabled>False</Enabled>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Location>Opposite</Location>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                </ChartCategoryAxes>
+                <ChartValueAxes>
+                  <ChartAxis Name="Primary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <Color>#5c5c5c</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <ChartMajorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                  <ChartAxis Name="Secondary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <Color>#5c5c5c</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <ChartMajorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Location>Opposite</Location>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                </ChartValueAxes>
+                <Style>
+                  <BackgroundColor>#00ffffff</BackgroundColor>
+                  <BackgroundGradientType>None</BackgroundGradientType>
+                </Style>
+              </ChartArea>
+            </ChartAreas>
+            <ChartLegends>
+              <ChartLegend Name="Legend1">
+                <Style>
+                  <BackgroundGradientType>None</BackgroundGradientType>
+                  <FontSize>8pt</FontSize>
+                </Style>
+                <ChartLegendTitle>
+                  <Caption />
+                  <Style>
+                    <FontSize>8pt</FontSize>
+                    <FontWeight>Bold</FontWeight>
+                    <TextAlign>Center</TextAlign>
+                  </Style>
+                </ChartLegendTitle>
+                <HeaderSeparatorColor>Black</HeaderSeparatorColor>
+                <ColumnSeparatorColor>Black</ColumnSeparatorColor>
+              </ChartLegend>
+            </ChartLegends>
+            <ChartTitles>
+              <ChartTitle Name="Default">
+                <Caption>GRADE D ASSETS BY CUSTOMER AUDITED THIS WEEK</Caption>
+                <Style>
+                  <BackgroundGradientType>None</BackgroundGradientType>
+                  <FontSize>16pt</FontSize>
+                  <FontWeight>Bold</FontWeight>
+                  <TextAlign>Left</TextAlign>
+                  <VerticalAlign>Top</VerticalAlign>
+                  <Color>Red</Color>
+                </Style>
+              </ChartTitle>
+            </ChartTitles>
+            <Palette>BrightPastel</Palette>
+            <ChartBorderSkin>
+              <Style>
+                <BackgroundColor>Gray</BackgroundColor>
+                <BackgroundGradientType>None</BackgroundGradientType>
+                <Color>White</Color>
+              </Style>
+            </ChartBorderSkin>
+            <ChartNoDataMessage Name="NoDataMessage">
+              <Caption>No Data Available</Caption>
+              <Style>
+                <BackgroundGradientType>None</BackgroundGradientType>
+                <FontWeight>Bold</FontWeight>
+                <TextAlign>General</TextAlign>
+                <VerticalAlign>Top</VerticalAlign>
+              </Style>
+            </ChartNoDataMessage>
+            <DataSetName>DataSet1</DataSetName>
+            <Top>8.20833in</Top>
+            <Left>0.26611in</Left>
+            <Height>4.95833in</Height>
+            <Width>15.22917in</Width>
+            <ZIndex>1</ZIndex>
+            <Style>
+              <Border>
+                <Style>Solid</Style>
+              </Border>
+              <BackgroundColor>White</BackgroundColor>
+              <BackgroundGradientType>None</BackgroundGradientType>
+            </Style>
+          </Chart>
+          <Tablix Name="Tablix1">
+            <TablixCorner>
+              <TablixCornerRows>
+                <TablixCornerRow>
+                  <TablixCornerCell>
+                    <CellContents>
+                      <Textbox Name="Textbox4">
+                        <CanGrow>true</CanGrow>
+                        <KeepTogether>true</KeepTogether>
+                        <Paragraphs>
+                          <Paragraph>
+                            <TextRuns>
+                              <TextRun>
+                                <Value>CUSTOMER</Value>
+                                <Style>
+                                  <FontWeight>Bold</FontWeight>
+                                  <Color>CornflowerBlue</Color>
+                                </Style>
+                              </TextRun>
+                            </TextRuns>
+                            <Style />
+                          </Paragraph>
+                        </Paragraphs>
+                        <rd:DefaultName>Textbox4</rd:DefaultName>
+                        <Style>
+                          <Border>
+                            <Color>LightGrey</Color>
+                            <Style>Solid</Style>
+                          </Border>
+                          <TopBorder>
+                            <Color>Blue</Color>
+                          </TopBorder>
+                          <BottomBorder>
+                            <Color>Blue</Color>
+                          </BottomBorder>
+                          <LeftBorder>
+                            <Color>Blue</Color>
+                          </LeftBorder>
+                          <RightBorder>
+                            <Color>Blue</Color>
+                          </RightBorder>
+                          <PaddingLeft>2pt</PaddingLeft>
+                          <PaddingRight>2pt</PaddingRight>
+                          <PaddingTop>2pt</PaddingTop>
+                          <PaddingBottom>2pt</PaddingBottom>
+                        </Style>
+                      </Textbox>
+                    </CellContents>
+                  </TablixCornerCell>
+                  <TablixCornerCell>
+                    <CellContents>
+                      <Textbox Name="Textbox9">
+                        <CanGrow>true</CanGrow>
+                        <KeepTogether>true</KeepTogether>
+                        <Paragraphs>
+                          <Paragraph>
+                            <TextRuns>
+                              <TextRun>
+                                <Value>MFG - ASSET TYPE</Value>
+                                <Style>
+                                  <FontFamily>Arial</FontFamily>
+                                  <FontWeight>Bold</FontWeight>
+                                  <Color>CornflowerBlue</Color>
+                                </Style>
+                              </TextRun>
+                            </TextRuns>
+                            <Style />
+                          </Paragraph>
+                        </Paragraphs>
+                        <rd:DefaultName>Textbox9</rd:DefaultName>
+                        <Style>
+                          <Border>
+                            <Color>LightGrey</Color>
+                            <Style>Solid</Style>
+                          </Border>
+                          <TopBorder>
+                            <Color>Blue</Color>
+                          </TopBorder>
+                          <BottomBorder>
+                            <Color>Blue</Color>
+                          </BottomBorder>
+                          <LeftBorder>
+                            <Color>Blue</Color>
+                          </LeftBorder>
+                          <RightBorder>
+                            <Color>Blue</Color>
+                          </RightBorder>
+                          <PaddingLeft>2pt</PaddingLeft>
+                          <PaddingRight>2pt</PaddingRight>
+                          <PaddingTop>2pt</PaddingTop>
+                          <PaddingBottom>2pt</PaddingBottom>
+                        </Style>
+                      </Textbox>
+                    </CellContents>
+                  </TablixCornerCell>
+                </TablixCornerRow>
+              </TablixCornerRows>
+            </TablixCorner>
+            <TablixBody>
+              <TablixColumns>
+                <TablixColumn>
+                  <Width>1in</Width>
+                </TablixColumn>
+              </TablixColumns>
+              <TablixRows>
+                <TablixRow>
+                  <Height>0.28819in</Height>
+                  <TablixCells>
+                    <TablixCell>
+                      <CellContents>
+                        <Textbox Name="ManufacturerName">
+                          <CanGrow>true</CanGrow>
+                          <KeepTogether>true</KeepTogether>
+                          <Paragraphs>
+                            <Paragraph>
+                              <TextRuns>
+                                <TextRun>
+                                  <Value>=COUNT(Fields!GPSERIALNUMBER.Value)</Value>
+                                  <Style>
+                                    <Color>=IIF(LEFT(Fields!ReasonCodes.Value,7)="Grade D","Red","Black")</Color>
+                                  </Style>
+                                </TextRun>
+                              </TextRuns>
+                              <Style />
+                            </Paragraph>
+                          </Paragraphs>
+                          <rd:DefaultName>ManufacturerName</rd:DefaultName>
+                          <Style>
+                            <Border>
+                              <Color>LightGrey</Color>
+                              <Style>Solid</Style>
+                            </Border>
+                            <PaddingLeft>2pt</PaddingLeft>
+                            <PaddingRight>2pt</PaddingRight>
+                            <PaddingTop>2pt</PaddingTop>
+                            <PaddingBottom>2pt</PaddingBottom>
+                          </Style>
+                        </Textbox>
+                      </CellContents>
+                    </TablixCell>
+                  </TablixCells>
+                </TablixRow>
+              </TablixRows>
+            </TablixBody>
+            <TablixColumnHierarchy>
+              <TablixMembers>
+                <TablixMember>
+                  <Group Name="ReasonCodes">
+                    <GroupExpressions>
+                      <GroupExpression>=IIF(LEFT(Fields!ReasonCodes.Value,7)="","Grade A",LEFT(Fields!ReasonCodes.Value,7))</GroupExpression>
+                    </GroupExpressions>
+                  </Group>
+                  <SortExpressions>
+                    <SortExpression>
+                      <Value>=Fields!ReasonCodes.Value</Value>
+                    </SortExpression>
+                  </SortExpressions>
+                  <TablixHeader>
+                    <Size>0.28125in</Size>
+                    <CellContents>
+                      <Textbox Name="ReasonCodes">
+                        <CanGrow>true</CanGrow>
+                        <KeepTogether>true</KeepTogether>
+                        <Paragraphs>
+                          <Paragraph>
+                            <TextRuns>
+                              <TextRun>
+                                <Value>=IIF(LEFT(Fields!ReasonCodes.Value,7)="","Grade A",LEFT(Fields!ReasonCodes.Value,7))</Value>
+                                <Style>
+                                  <FontWeight>Bold</FontWeight>
+                                  <Color>CornflowerBlue</Color>
+                                </Style>
+                              </TextRun>
+                            </TextRuns>
+                            <Style />
+                          </Paragraph>
+                        </Paragraphs>
+                        <rd:DefaultName>ReasonCodes</rd:DefaultName>
+                        <Style>
+                          <Border>
+                            <Color>LightGrey</Color>
+                            <Style>Solid</Style>
+                          </Border>
+                          <TopBorder>
+                            <Color>Blue</Color>
+                          </TopBorder>
+                          <BottomBorder>
+                            <Color>Blue</Color>
+                          </BottomBorder>
+                          <LeftBorder>
+                            <Color>Blue</Color>
+                          </LeftBorder>
+                          <RightBorder>
+                            <Color>Blue</Color>
+                          </RightBorder>
+                          <PaddingLeft>2pt</PaddingLeft>
+                          <PaddingRight>2pt</PaddingRight>
+                          <PaddingTop>2pt</PaddingTop>
+                          <PaddingBottom>2pt</PaddingBottom>
+                        </Style>
+                      </Textbox>
+                    </CellContents>
+                  </TablixHeader>
+                </TablixMember>
+              </TablixMembers>
+            </TablixColumnHierarchy>
+            <TablixRowHierarchy>
+              <TablixMembers>
+                <TablixMember>
+                  <Group Name="ReceivedFrom">
+                    <GroupExpressions>
+                      <GroupExpression>=Fields!ReceivedFrom.Value</GroupExpression>
+                    </GroupExpressions>
+                  </Group>
+                  <SortExpressions>
+                    <SortExpression>
+                      <Value>=Fields!ReceivedFrom.Value</Value>
+                    </SortExpression>
+                  </SortExpressions>
+                  <TablixHeader>
+                    <Size>4in</Size>
+                    <CellContents>
+                      <Textbox Name="ReceivedFrom">
+                        <CanGrow>true</CanGrow>
+                        <KeepTogether>true</KeepTogether>
+                        <Paragraphs>
+                          <Paragraph>
+                            <TextRuns>
+                              <TextRun>
+                                <Value>=Fields!ReceivedFrom.Value</Value>
+                                <Style>
+                                  <FontWeight>Bold</FontWeight>
+                                </Style>
+                              </TextRun>
+                            </TextRuns>
+                            <Style>
+                              <TextAlign>Center</TextAlign>
+                            </Style>
+                          </Paragraph>
+                        </Paragraphs>
+                        <rd:DefaultName>ReceivedFrom</rd:DefaultName>
+                        <Style>
+                          <Border>
+                            <Color>Blue</Color>
+                            <Style>Solid</Style>
+                          </Border>
+                          <RightBorder>
+                            <Style>None</Style>
+                          </RightBorder>
+                          <VerticalAlign>Middle</VerticalAlign>
+                          <PaddingLeft>2pt</PaddingLeft>
+                          <PaddingRight>2pt</PaddingRight>
+                          <PaddingTop>2pt</PaddingTop>
+                          <PaddingBottom>2pt</PaddingBottom>
+                        </Style>
+                      </Textbox>
+                    </CellContents>
+                  </TablixHeader>
+                  <TablixMembers>
+                    <TablixMember>
+                      <Group Name="Group1">
+                        <GroupExpressions>
+                          <GroupExpression>=Fields!ManufacturerName.Value &amp;"-"&amp; LEFT(Fields!EquipmentCategoryName.Value,3)</GroupExpression>
+                        </GroupExpressions>
+                      </Group>
+                      <SortExpressions>
+                        <SortExpression>
+                          <Value>=Fields!ManufacturerName.Value &amp;"-"&amp; LEFT(Fields!EquipmentCategoryName.Value,3)</Value>
+                        </SortExpression>
+                      </SortExpressions>
+                      <TablixHeader>
+                        <Size>3in</Size>
+                        <CellContents>
+                          <Textbox Name="Group1">
+                            <CanGrow>true</CanGrow>
+                            <KeepTogether>true</KeepTogether>
+                            <Paragraphs>
+                              <Paragraph>
+                                <TextRuns>
+                                  <TextRun>
+                                    <Value>=Fields!ManufacturerName.Value &amp; " " &amp; Fields!EquipmentCategoryName.Value</Value>
+                                    <Style>
+                                      <FontFamily>Arial</FontFamily>
+                                    </Style>
+                                  </TextRun>
+                                </TextRuns>
+                                <Style />
+                              </Paragraph>
+                            </Paragraphs>
+                            <rd:DefaultName>Group1</rd:DefaultName>
+                            <Style>
+                              <Border>
+                                <Color>LightGrey</Color>
+                                <Style>Solid</Style>
+                              </Border>
+                              <PaddingLeft>2pt</PaddingLeft>
+                              <PaddingRight>2pt</PaddingRight>
+                              <PaddingTop>2pt</PaddingTop>
+                              <PaddingBottom>2pt</PaddingBottom>
+                            </Style>
+                          </Textbox>
+                        </CellContents>
+                      </TablixHeader>
+                      <TablixMembers>
+                        <TablixMember />
+                      </TablixMembers>
+                    </TablixMember>
+                  </TablixMembers>
+                </TablixMember>
+              </TablixMembers>
+            </TablixRowHierarchy>
+            <KeepTogether>true</KeepTogether>
+            <DataSetName>SGDW</DataSetName>
+            <Top>14.07291in</Top>
+            <Left>1.05083in</Left>
+            <Height>0.56944in</Height>
+            <Width>8in</Width>
+            <ZIndex>2</ZIndex>
+            <Style>
+              <Border>
+                <Style>None</Style>
+              </Border>
+            </Style>
+          </Tablix>
+          <Textbox Name="Textbox10">
+            <CanGrow>true</CanGrow>
+            <KeepTogether>true</KeepTogether>
+            <Paragraphs>
+              <Paragraph>
+                <TextRuns>
+                  <TextRun>
+                    <Value>CURRENT WEEK AUDITED CUSTOMER ASSET BY GRADE</Value>
+                    <Style>
+                      <FontSize>14pt</FontSize>
+                      <FontWeight>Bold</FontWeight>
+                      <Color>Green</Color>
+                    </Style>
+                  </TextRun>
+                </TextRuns>
+                <Style>
+                  <TextAlign>Center</TextAlign>
+                </Style>
+              </Paragraph>
+            </Paragraphs>
+            <rd:DefaultName>Textbox10</rd:DefaultName>
+            <Top>13.73833in</Top>
+            <Left>1.05083in</Left>
+            <Height>0.25in</Height>
+            <Width>8in</Width>
+            <ZIndex>3</ZIndex>
+            <Style>
+              <Border>
+                <Style>None</Style>
+              </Border>
+              <VerticalAlign>Middle</VerticalAlign>
+              <PaddingLeft>2pt</PaddingLeft>
+              <PaddingRight>2pt</PaddingRight>
+              <PaddingTop>2pt</PaddingTop>
+              <PaddingBottom>2pt</PaddingBottom>
+            </Style>
+          </Textbox>
+          <Chart Name="Chart3">
+            <ChartCategoryHierarchy>
+              <ChartMembers>
+                <ChartMember>
+                  <Group Name="Chart3_CategoryGroup">
+                    <GroupExpressions>
+                      <GroupExpression>=Fields!ManufacturerName.Value &amp; "-" &amp; Fields!PartNumber.Value</GroupExpression>
+                    </GroupExpressions>
+                  </Group>
+                  <SortExpressions>
+                    <SortExpression>
+                      <Value>=Fields!PartNumber.Value</Value>
+                    </SortExpression>
+                  </SortExpressions>
+                  <Label>=Fields!ManufacturerName.Value &amp; "-" &amp; Fields!PartNumber.Value</Label>
+                </ChartMember>
+              </ChartMembers>
+            </ChartCategoryHierarchy>
+            <ChartSeriesHierarchy>
+              <ChartMembers>
+                <ChartMember>
+                  <Label>ID</Label>
+                </ChartMember>
+              </ChartMembers>
+            </ChartSeriesHierarchy>
+            <ChartData>
+              <ChartSeriesCollection>
+                <ChartSeries Name="ID">
+                  <ChartDataPoints>
+                    <ChartDataPoint>
+                      <ChartDataPointValues>
+                        <Y>=Sum(Fields!ID.Value)</Y>
+                      </ChartDataPointValues>
+                      <ChartDataLabel>
+                        <Style>
+                          <FontWeight>Bold</FontWeight>
+                          <Color>HotPink</Color>
+                        </Style>
+                        <UseValueAsLabel>true</UseValueAsLabel>
+                        <Visible>true</Visible>
+                      </ChartDataLabel>
+                      <Style />
+                      <ChartMarker>
+                        <Style />
+                      </ChartMarker>
+                      <DataElementOutput>Output</DataElementOutput>
+                    </ChartDataPoint>
+                  </ChartDataPoints>
+                  <Type>Bar</Type>
+                  <Style />
+                  <ChartEmptyPoints>
+                    <Style />
+                    <ChartMarker>
+                      <Style />
+                    </ChartMarker>
+                    <ChartDataLabel>
+                      <Style />
+                    </ChartDataLabel>
+                  </ChartEmptyPoints>
+                  <ValueAxisName>Primary</ValueAxisName>
+                  <CategoryAxisName>Primary</CategoryAxisName>
+                  <ChartSmartLabel>
+                    <CalloutLineColor>Black</CalloutLineColor>
+                    <MinMovingDistance>0pt</MinMovingDistance>
+                  </ChartSmartLabel>
+                </ChartSeries>
+              </ChartSeriesCollection>
+            </ChartData>
+            <ChartAreas>
+              <ChartArea Name="Default">
+                <ChartCategoryAxes>
+                  <ChartAxis Name="Primary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <FontWeight>Bold</FontWeight>
+                      <Color>HotPink</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <Margin>False</Margin>
+                    <Interval>1</Interval>
+                    <IntervalType>Number</IntervalType>
+                    <ChartMajorGridLines>
+                      <Enabled>False</Enabled>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                  <ChartAxis Name="Secondary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <Color>#5c5c5c</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <ChartMajorGridLines>
+                      <Enabled>False</Enabled>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Location>Opposite</Location>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                </ChartCategoryAxes>
+                <ChartValueAxes>
+                  <ChartAxis Name="Primary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <Color>#5c5c5c</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <ChartMajorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                  <ChartAxis Name="Secondary">
+                    <Style>
+                      <Border>
+                        <Color>Gainsboro</Color>
+                        <Style>None</Style>
+                      </Border>
+                      <FontSize>8pt</FontSize>
+                      <Color>#5c5c5c</Color>
+                    </Style>
+                    <ChartAxisTitle>
+                      <Caption />
+                      <Style>
+                        <FontSize>9pt</FontSize>
+                        <Color>#5c5c5c</Color>
+                      </Style>
+                    </ChartAxisTitle>
+                    <ChartMajorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                    </ChartMajorGridLines>
+                    <ChartMinorGridLines>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>Dotted</Style>
+                        </Border>
+                      </Style>
+                    </ChartMinorGridLines>
+                    <ChartMajorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                          <Style>None</Style>
+                        </Border>
+                      </Style>
+                    </ChartMajorTickMarks>
+                    <ChartMinorTickMarks>
+                      <Style>
+                        <Border>
+                          <Color>Gainsboro</Color>
+                        </Border>
+                      </Style>
+                      <Length>0.5</Length>
+                    </ChartMinorTickMarks>
+                    <CrossAt>NaN</CrossAt>
+                    <Location>Opposite</Location>
+                    <Minimum>NaN</Minimum>
+                    <Maximum>NaN</Maximum>
+                    <ChartAxisScaleBreak>
+                      <Style />
+                    </ChartAxisScaleBreak>
+                  </ChartAxis>
+                </ChartValueAxes>
+                <Style>
+                  <BackgroundColor>#00ffffff</BackgroundColor>
+                  <BackgroundGradientType>None</BackgroundGradientType>
+                </Style>
+              </ChartArea>
+            </ChartAreas>
+            <ChartTitles>
+              <ChartTitle Name="Default">
+                <Caption>GRADE D BY ASSET MODEL NO</Caption>
+                <Style>
+                  <BackgroundGradientType>None</BackgroundGradientType>
+                  <FontSize>12pt</FontSize>
+                  <FontWeight>Bold</FontWeight>
+                  <TextAlign>Left</TextAlign>
+                  <VerticalAlign>Top</VerticalAlign>
+                  <Color>Red</Color>
+                </Style>
+                <Position>TopLeft</Position>
+              </ChartTitle>
+            </ChartTitles>
+            <Palette>EarthTones</Palette>
+            <ChartBorderSkin>
+              <Style>
+                <BackgroundColor>Gray</BackgroundColor>
+                <BackgroundGradientType>None</BackgroundGradientType>
+                <Color>White</Color>
+              </Style>
+            </ChartBorderSkin>
+            <ChartNoDataMessage Name="NoDataMessage">
+              <Caption>No Data Available</Caption>
+              <Style>
+                <BackgroundGradientType>None</BackgroundGradientType>
+                <FontWeight>Bold</FontWeight>
+                <TextAlign>General</TextAlign>
+                <VerticalAlign>Top</VerticalAlign>
+              </Style>
+            </ChartNoDataMessage>
+            <DataSetName>DataSet2</DataSetName>
+            <Top>8.20833in</Top>
+            <Left>15.66194in</Left>
+            <Height>4.95833in</Height>
+            <Width>4.22223in</Width>
+            <ZIndex>4</ZIndex>
+            <Style>
+              <Border>
+                <Style>Solid</Style>
+              </Border>
+              <BackgroundColor>White</BackgroundColor>
+              <BackgroundGradientType>None</BackgroundGradientType>
+            </Style>
+          </Chart>
+        </ReportItems>
+        <Height>15.05083in</Height>
+        <Style />
+      </Body>
+      <Width>20.16889in</Width>
+      <Page>
+        <LeftMargin>1in</LeftMargin>
+        <RightMargin>1in</RightMargin>
+        <TopMargin>1in</TopMargin>
+        <BottomMargin>1in</BottomMargin>
+        <Style />
+      </Page>
+    </ReportSection>
+  </ReportSections>
+  <ReportParameters>
+    <ReportParameter Name="DATE1">
+      <DataType>DateTime</DataType>
+      <DefaultValue>
+        <Values>
+          <Value>=DateAdd(DateInterval.Day, -6,Today())</Value>
+        </Values>
+      </DefaultValue>
+      <Prompt>START AUDIT DATE</Prompt>
+    </ReportParameter>
+    <ReportParameter Name="DATE2">
+      <DataType>DateTime</DataType>
+      <DefaultValue>
+        <Values>
+          <Value>=Globals!ExecutionTime</Value>
+        </Values>
+      </DefaultValue>
+      <Prompt>END AUDIT DATE</Prompt>
+    </ReportParameter>
+    <ReportParameter Name="SERIALNO">
+      <DataType>String</DataType>
+      <AllowBlank>true</AllowBlank>
+      <Prompt>SEARCH A SERIAL NO (leave blank if searching by date)</Prompt>
+    </ReportParameter>
+  </ReportParameters>
+  <ReportParametersLayout>
+    <GridLayoutDefinition>
+      <NumberOfColumns>1</NumberOfColumns>
+      <NumberOfRows>3</NumberOfRows>
+      <CellDefinitions>
+        <CellDefinition>
+          <ColumnIndex>0</ColumnIndex>
+          <RowIndex>0</RowIndex>
+          <ParameterName>DATE1</ParameterName>
+        </CellDefinition>
+        <CellDefinition>
+          <ColumnIndex>0</ColumnIndex>
+          <RowIndex>1</RowIndex>
+          <ParameterName>DATE2</ParameterName>
+        </CellDefinition>
+        <CellDefinition>
+          <ColumnIndex>0</ColumnIndex>
+          <RowIndex>2</RowIndex>
+          <ParameterName>SERIALNO</ParameterName>
+        </CellDefinition>
+      </CellDefinitions>
+    </GridLayoutDefinition>
+  </ReportParametersLayout>
+  <Language>en-US</Language>
+  <ConsumeContainerWhitespace>true</ConsumeContainerWhitespace>
+  <rd:ReportUnitType>Inch</rd:ReportUnitType>
+  <rd:ReportServerUrl>https://reporting.insightinvestments.com/ReportServer</rd:ReportServerUrl>
+  <rd:ReportID>07f1cbeb-23cd-4768-b90f-8327a23e8734</rd:ReportID>
+</Report>
